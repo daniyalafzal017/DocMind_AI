@@ -19,6 +19,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.post('/upload', upload.array('files', 10), documentsController.upload);
+router.get('/live', documentsController.liveQuery);
 router.get('/', documentsController.list);
 router.get('/:id', documentsController.getById);
 router.patch(

@@ -7,11 +7,15 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DATABASE_URL_UNPOOLED: z.string().optional().default(''),
 
-  // LLM Provider Configuration (gemini or anthropic - never exposed to frontend)
-  LLM_PROVIDER: z.enum(['gemini', 'anthropic']).default('gemini'),
+  // LLM Provider Configuration (gemini, neon-gateway, or anthropic - never exposed to frontend)
+  LLM_PROVIDER: z.enum(['gemini', 'neon-gateway', 'anthropic']).default('gemini'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  NEON_AI_GATEWAY_BASE_URL: z.string().optional().default(''),
+  NEON_AI_GATEWAY_TOKEN: z.string().optional().default(''),
+  NEON_AI_GATEWAY_MODEL: z.string().default('gemini-2.5-flash'),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   ANTHROPIC_MODEL: z.string().default('claude-3-5-sonnet-latest'),
 
@@ -33,11 +37,24 @@ const envSchema = z.object({
   // Storage
   STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_PATH: z.string().default('./uploads'),
-  STORAGE_BUCKET: z.string().optional().default(''),
+  STORAGE_BUCKET: z.string().optional().default('uploads'),
   STORAGE_ACCESS_KEY: z.string().optional().default(''),
   STORAGE_SECRET_KEY: z.string().optional().default(''),
   STORAGE_ENDPOINT: z.string().optional().default(''),
+  AWS_ACCESS_KEY_ID: z.string().optional().default(''),
+  AWS_SECRET_ACCESS_KEY: z.string().optional().default(''),
+  AWS_ENDPOINT_URL_S3: z.string().optional().default(''),
+  AWS_REGION: z.string().optional().default('us-east-2'),
   MAX_FILE_SIZE: z.coerce.number().int().positive().default(26214400), // 25 MB
+
+  // Neon Platform Services
+  NEON_BRANCH: z.string().optional().default(''),
+  NEON_BRANCH_ID: z.string().optional().default(''),
+  NEON_AUTH_BASE_URL: z.string().optional().default(''),
+  NEON_AUTH_JWKS_URL: z.string().optional().default(''),
+  NEON_REALTIME_URL: z.string().optional().default(''),
+  NEON_REALTIME_SECRET: z.string().optional().default(''),
+  NEON_FUNCTION_HOST_SUFFIX: z.string().optional().default(''),
 
   // RAG Tuning
   CHUNK_SIZE: z.coerce.number().int().positive().default(1000),

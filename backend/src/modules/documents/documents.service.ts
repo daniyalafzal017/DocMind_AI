@@ -52,6 +52,7 @@ export const documentsService = {
         workspaceId: params.workspaceId,
         originalName: file.originalname,
         buffer: file.buffer,
+        mimeType: file.mimetype,
       });
 
       const doc = await prisma.document.create({

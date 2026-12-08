@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { sendPaginated, sendSuccess } from '../../utils/response';
+import { documentsRealtime } from './documents.realtime';
 import { documentsService } from './documents.service';
 
 export const documentsController = {
@@ -135,6 +136,20 @@ export const documentsController = {
         `attachment; filename="${encodeURIComponent(file.originalName)}"`
       );
       return res.send(file.buffer);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async liveQuery(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await documentsRealtime.sealWorkspaceDocuments(
+        req.user!.workspaceId
+      );
+      return sendSuccess(res, {
+        enabled: documentsRealtime.isEnabled(),
+        ...(result ?? {}),
+      });
     } catch (error) {
       return next(error);
     }

@@ -40,6 +40,15 @@ export function createApp() {
       service: 'docmind-backend',
       company: 'Dareem',
       status: 'healthy',
+      neon: {
+        branch: env.NEON_BRANCH || null,
+        postgres: Boolean(env.DATABASE_URL),
+        objectStorage: Boolean(env.AWS_ENDPOINT_URL_S3 && env.AWS_ACCESS_KEY_ID),
+        aiGateway: Boolean(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
+        auth: Boolean(env.NEON_AUTH_BASE_URL),
+        realtime: Boolean(env.NEON_REALTIME_URL && env.NEON_REALTIME_SECRET),
+        functions: Boolean(env.NEON_FUNCTION_HOST_SUFFIX),
+      },
       timestamp: new Date().toISOString(),
     });
   });
