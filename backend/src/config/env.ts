@@ -8,7 +8,10 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
-  // Anthropic Claude (LLM only - never exposed to frontend)
+  // LLM Provider Configuration (gemini or anthropic - never exposed to frontend)
+  LLM_PROVIDER: z.enum(['gemini', 'anthropic']).default('gemini'),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   ANTHROPIC_MODEL: z.string().default('claude-3-5-sonnet-latest'),
 

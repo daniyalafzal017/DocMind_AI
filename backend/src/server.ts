@@ -11,7 +11,11 @@ async function bootstrap() {
       env: env.NODE_ENV,
       embeddingProvider: env.EMBEDDING_PROVIDER,
       embeddingModel: env.EMBEDDING_MODEL,
-      anthropicConfigured: Boolean(env.ANTHROPIC_API_KEY),
+      llmProvider: env.LLM_PROVIDER,
+      llmConfigured:
+        env.LLM_PROVIDER === 'gemini'
+          ? Boolean(env.GEMINI_API_KEY)
+          : Boolean(env.ANTHROPIC_API_KEY),
     });
   });
 
