@@ -30,10 +30,10 @@ describe('DocMind Frontend Components', () => {
 
   it('renders Login form with email, password, and submit button', () => {
     renderWithProviders(<LoginPage />);
-    expect(screen.getByText('Welcome back')).toBeInTheDocument();
+    expect(screen.getByText('Sign in to DocMind')).toBeInTheDocument();
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
   });
 
   it('renders DocumentUploader drag-and-drop zone', () => {

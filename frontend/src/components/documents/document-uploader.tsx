@@ -9,7 +9,18 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn, formatBytes } from '@/lib/utils';
 import { API_BASE_URL } from '@/services/api';
 
-const ACCEPTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.csv', '.xlsx'];
+const ACCEPTED_EXTENSIONS = [
+  '.pdf',
+  '.docx',
+  '.txt',
+  '.csv',
+  '.xlsx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.tiff',
+  '.webp',
+];
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
 
 export function DocumentUploader() {

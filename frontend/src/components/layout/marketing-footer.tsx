@@ -10,7 +10,7 @@ export function MarketingFooter() {
             <Logo href="/" />
             <p className="max-w-sm text-sm text-muted-foreground">
               Your Documents. Your Knowledge. One AI Assistant. Built by Dareem
-              for teams and individuals who demand verifiable, cited answers.
+              for teams and individuals who demand verifiable, accurate answers.
             </p>
           </div>
           <div>
@@ -30,7 +30,7 @@ export function MarketingFooter() {
               </li>
               <li>
                 <Link href="/pricing" className="hover:text-foreground">
-                  Pricing
+                  Plans
                 </Link>
               </li>
             </ul>
@@ -47,12 +47,7 @@ export function MarketingFooter() {
               </li>
               <li>
                 <Link href="/login" className="hover:text-foreground">
-                  Sign In
-                </Link>
-              </li>
-              <li>
-                <Link href="/register" className="hover:text-foreground">
-                  Create Account
+                  Workspace Sign In
                 </Link>
               </li>
             </ul>
@@ -60,7 +55,7 @@ export function MarketingFooter() {
         </div>
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row">
           <p>© {new Date().getFullYear()} Dareem. All rights reserved.</p>
-          <p>DocMind AI — Document Intelligence & RAG Platform</p>
+          <p>DocMind AI — Document Intelligence &amp; RAG Platform</p>
         </div>
       </div>
     </footer>

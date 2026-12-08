@@ -23,7 +23,9 @@ class LocalTransformersEmbeddingProvider implements EmbeddingProvider {
       this.extractorPromise = (async () => {
         logger.info('Initializing local embedding model', { model: this.model });
         const { pipeline } = await import('@huggingface/transformers');
-        return pipeline('feature-extraction', this.model);
+        return pipeline('feature-extraction', this.model, {
+          dtype: 'q8',
+        });
       })();
     }
     return this.extractorPromise as Promise<

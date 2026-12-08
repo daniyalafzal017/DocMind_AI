@@ -61,6 +61,12 @@ const envSchema = z.object({
   CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(200),
   RAG_TOP_K: z.coerce.number().int().positive().default(6),
   RAG_SIMILARITY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.25),
+
+  // Docling OCR Configuration
+  OCR_PROVIDER: z.enum(['docling', 'none']).default('docling'),
+  DOCLING_OCR_MODE: z.enum(['auto', 'always', 'off']).default('auto'),
+  DOCLING_SERVE_URL: z.string().optional().default(''),
+  DOCLING_PYTHON_PATH: z.string().default('python'),
 });
 
 function loadEnv() {

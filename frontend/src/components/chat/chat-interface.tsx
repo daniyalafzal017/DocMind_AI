@@ -6,7 +6,6 @@ import {
   Copy,
   FileText,
   Loader2,
-  MessageSquare,
   Plus,
   RefreshCw,
   Send,
@@ -21,17 +20,40 @@ import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn, formatRelativeTime } from '@/lib/utils';
 import { API_BASE_URL, apiClient } from '@/services/api';
 import {
   ChatMode,
-  CitationSource,
   ConversationRecord,
   DocumentRecord,
   MessageRecord,
 } from '@/types';
+
+function ThinkingIndicator() {
+  return (
+    <div className="flex items-center gap-3 py-1">
+      <div className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary via-accent to-accent-blue text-white shadow-sm">
+        <Sparkles className="h-4 w-4 animate-pulse" />
+      </div>
+      <div className="space-y-1">
+        <div className="flex items-center gap-1.5">
+          <span className="bg-gradient-to-r from-primary via-accent to-accent-blue bg-clip-text text-sm font-semibold text-transparent">
+            DocMind is thinking
+          </span>
+          <span className="flex items-center gap-1 pl-0.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary animate-thinking-dot-1" />
+            <span className="h-1.5 w-1.5 rounded-full bg-accent animate-thinking-dot-2" />
+            <span className="h-1.5 w-1.5 rounded-full bg-accent-blue animate-thinking-dot-3" />
+          </span>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Analyzing your knowledge base and crafting a clear response
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function ChatInterface() {
   const searchParams = useSearchParams();
@@ -49,7 +71,6 @@ export function ChatInterface() {
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
-  const [streamingSources, setStreamingSources] = useState<CitationSource[]>([]);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<string | null>(
     null
   );
@@ -58,7 +79,6 @@ export function ChatInterface() {
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Fetch conversations
   const { data: conversations = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: async () => {
@@ -70,7 +90,6 @@ export function ChatInterface() {
     },
   });
 
-  // Fetch indexed documents for scope selector
   const { data: indexedDocs = [] } = useQuery({
     queryKey: ['documents', 'indexed'],
     queryFn: async () => {
@@ -82,7 +101,6 @@ export function ChatInterface() {
     },
   });
 
-  // Fetch active conversation messages
   const { data: activeConversation, isLoading: loadingMessages } = useQuery({
     queryKey: ['conversation', activeConversationId],
     enabled: Boolean(activeConversationId),
@@ -148,6 +166,7 @@ export function ChatInterface() {
     if (!trimmed || isStreaming) return;
 
     let targetConvId = activeConversationId;
+    let committedInCache = false;
 
     try {
       if (!targetConvId) {
@@ -158,6 +177,10 @@ export function ChatInterface() {
           selectedDocumentIds: selectedDocIds,
         });
         targetConvId = created.data.conversation.id;
+        queryClient.setQueryData(['conversation', targetConvId], {
+          ...created.data.conversation,
+          messages: [],
+        });
         setActiveConversationId(targetConvId);
         queryClient.invalidateQueries({ queryKey: ['conversations'] });
       }
@@ -169,7 +192,6 @@ export function ChatInterface() {
 
       setIsStreaming(true);
       setStreamingText('');
-      setStreamingSources([]);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -201,6 +223,7 @@ export function ChatInterface() {
       const decoder = new TextDecoder();
       let buffer = '';
       let currentEvent = '';
+      let userMessageIdFromServer: string | undefined;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -219,9 +242,43 @@ export function ChatInterface() {
             const parsed = JSON.parse(rawData);
 
             if (currentEvent === 'sources') {
-              setStreamingSources(parsed.sources ?? []);
+              userMessageIdFromServer = parsed.userMessageId;
             } else if (currentEvent === 'token') {
               setStreamingText((prev) => prev + (parsed.token ?? ''));
+            } else if (currentEvent === 'done' && parsed.message) {
+              // Seamlessly merge completed turn into React Query cache BEFORE clearing streaming UI
+              queryClient.setQueryData<ConversationRecord | undefined>(
+                ['conversation', targetConvId],
+                (prev) => {
+                  const base: ConversationRecord = prev ?? {
+                    id: targetConvId!,
+                    workspaceId: '',
+                    userId: '',
+                    title: trimmed.slice(0, 52),
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    messages: [],
+                  };
+                  const existingMessages = base.messages ?? [];
+                  const additions: MessageRecord[] = [];
+                  if (!skipUserSave) {
+                    additions.push({
+                      id: userMessageIdFromServer || `user-${Date.now()}`,
+                      conversationId: targetConvId!,
+                      role: 'USER',
+                      content: trimmed,
+                      createdAt: new Date().toISOString(),
+                    });
+                  }
+                  additions.push(parsed.message as MessageRecord);
+                  return {
+                    ...base,
+                    updatedAt: new Date().toISOString(),
+                    messages: [...existingMessages, ...additions],
+                  };
+                }
+              );
+              committedInCache = true;
             } else if (currentEvent === 'error') {
               toast.error(parsed.message || 'AI generation failed');
             }
@@ -235,18 +292,21 @@ export function ChatInterface() {
         );
       }
     } finally {
-      setIsStreaming(false);
-      setOptimisticUserMsg(null);
-      setStreamingText('');
-      setStreamingSources([]);
-      abortRef.current = null;
-      if (targetConvId) {
+      if (targetConvId && !committedInCache) {
+        await queryClient.invalidateQueries({
+          queryKey: ['conversation', targetConvId],
+        });
+      } else if (targetConvId) {
         queryClient.invalidateQueries({
           queryKey: ['conversation', targetConvId],
         });
-        queryClient.invalidateQueries({ queryKey: ['conversations'] });
-        queryClient.invalidateQueries({ queryKey: ['analytics'] });
       }
+      setIsStreaming(false);
+      setOptimisticUserMsg(null);
+      setStreamingText('');
+      abortRef.current = null;
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
     }
   };
 
@@ -279,7 +339,6 @@ export function ChatInterface() {
             onClick={() => {
               setActiveConversationId(null);
               setStreamingText('');
-              setStreamingSources([]);
             }}
           >
             <Plus className="h-4 w-4" />
@@ -398,13 +457,13 @@ export function ChatInterface() {
 
         {/* Messages Feed */}
         <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-          {loadingMessages ? (
+          {loadingMessages && messages.length === 0 ? (
             <div className="flex h-full items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
             </div>
           ) : messages.length === 0 && !optimisticUserMsg ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 via-accent/20 to-accent-blue/20 text-primary">
                 <Sparkles className="h-7 w-7" />
               </div>
               <h2 className="text-xl font-bold text-foreground">
@@ -434,7 +493,7 @@ export function ChatInterface() {
                     className={cn(
                       'max-w-3xl rounded-2xl px-4 py-3 text-sm leading-relaxed',
                       msg.role === 'USER'
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'bg-gradient-to-r from-primary to-primary-dark text-primary-foreground shadow-xs'
                         : 'border border-border bg-background/70 text-foreground'
                     )}
                   >
@@ -450,83 +509,66 @@ export function ChatInterface() {
                   </div>
 
                   {msg.role === 'ASSISTANT' && (
-                    <div className="max-w-3xl space-y-2">
-                      {Array.isArray(msg.sources) && msg.sources.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {msg.sources.map((src, idx) => (
-                            <Badge
-                              key={`${src.documentId}-${src.chunkIndex}-${idx}`}
-                              variant="default"
-                              title={src.excerpt}
-                            >
-                              {src.documentName}
-                              {src.pageNumber ? ` — Page ${src.pageNumber}` : ''}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-1 text-muted-foreground">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          title="Copy answer"
-                          onClick={() => handleCopy(msg.id, msg.content)}
-                        >
-                          {copiedId === msg.id ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-500" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={cn(
-                            'h-7 w-7',
-                            msg.feedback === 'up' && 'text-emerald-500'
-                          )}
-                          title="Helpful"
-                          onClick={() =>
-                            feedbackMutation.mutate({
-                              conversationId: activeConversation!.id,
-                              messageId: msg.id,
-                              feedback: msg.feedback === 'up' ? null : 'up',
-                            })
-                          }
-                        >
-                          <ThumbsUp className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={cn(
-                            'h-7 w-7',
-                            msg.feedback === 'down' && 'text-destructive'
-                          )}
-                          title="Not helpful"
-                          onClick={() =>
-                            feedbackMutation.mutate({
-                              conversationId: activeConversation!.id,
-                              messageId: msg.id,
-                              feedback: msg.feedback === 'down' ? null : 'down',
-                            })
-                          }
-                        >
-                          <ThumbsDown className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          title="Regenerate response"
-                          onClick={handleRegenerate}
-                          disabled={isStreaming}
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        title="Copy answer"
+                        onClick={() => handleCopy(msg.id, msg.content)}
+                      >
+                        {copiedId === msg.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          'h-7 w-7',
+                          msg.feedback === 'up' && 'text-emerald-500'
+                        )}
+                        title="Helpful"
+                        onClick={() =>
+                          feedbackMutation.mutate({
+                            conversationId: activeConversation!.id,
+                            messageId: msg.id,
+                            feedback: msg.feedback === 'up' ? null : 'up',
+                          })
+                        }
+                      >
+                        <ThumbsUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          'h-7 w-7',
+                          msg.feedback === 'down' && 'text-destructive'
+                        )}
+                        title="Not helpful"
+                        onClick={() =>
+                          feedbackMutation.mutate({
+                            conversationId: activeConversation!.id,
+                            messageId: msg.id,
+                            feedback: msg.feedback === 'down' ? null : 'down',
+                          })
+                        }
+                      >
+                        <ThumbsDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        title="Regenerate response"
+                        onClick={handleRegenerate}
+                        disabled={isStreaming}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -534,7 +576,7 @@ export function ChatInterface() {
 
               {optimisticUserMsg && (
                 <div className="flex justify-end">
-                  <div className="max-w-3xl rounded-2xl bg-primary px-4 py-3 text-sm text-primary-foreground">
+                  <div className="max-w-3xl rounded-2xl bg-gradient-to-r from-primary to-primary-dark px-4 py-3 text-sm text-primary-foreground shadow-xs">
                     {optimisticUserMsg}
                   </div>
                 </div>
@@ -550,25 +592,9 @@ export function ChatInterface() {
                         </ReactMarkdown>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                        Searching documents &amp; generating answer...
-                      </div>
+                      <ThinkingIndicator />
                     )}
                   </div>
-                  {streamingSources.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {streamingSources.map((src, idx) => (
-                        <Badge
-                          key={`${src.documentId}-${idx}`}
-                          variant="default"
-                        >
-                          {src.documentName}
-                          {src.pageNumber ? ` — Page ${src.pageNumber}` : ''}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
               <div ref={messagesEndRef} />

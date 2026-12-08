@@ -16,8 +16,8 @@ const tiers = [
       'Semantic search & cited answers',
       'Light & dark mode',
     ],
-    cta: 'Get Started Free',
-    href: '/register',
+    cta: 'Sign In to Workspace',
+    href: '/login',
   },
   {
     name: 'Pro Team',
@@ -29,8 +29,8 @@ const tiers = [
       'Workspace analytics & activity logs',
       'Configurable RAG retrieval settings',
     ],
-    cta: 'Start Free Account',
-    href: '/register',
+    cta: 'Sign In to Workspace',
+    href: '/login',
   },
 ];
 

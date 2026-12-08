@@ -1,6 +1,7 @@
 import path from 'path';
 import { BadRequestError } from '../../../utils/errors';
 import { csvParser } from './csv.parser';
+import { doclingOcr } from './docling.ocr';
 import { docxParser } from './docx.parser';
 import { DocumentParser } from './parser.types';
 import { pdfParser } from './pdf.parser';
@@ -15,6 +16,10 @@ export const SUPPORTED_MIME_TYPES = new Set([
   'application/csv',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'image/png',
+  'image/jpeg',
+  'image/tiff',
+  'image/webp',
 ]);
 
 export const SUPPORTED_EXTENSIONS = new Set([
@@ -23,6 +28,11 @@ export const SUPPORTED_EXTENSIONS = new Set([
   '.txt',
   '.csv',
   '.xlsx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.tiff',
+  '.webp',
 ]);
 
 export const parserFactory = {
@@ -61,6 +71,14 @@ export const parserFactory = {
       ext === '.xlsx'
     ) {
       return xlsxParser;
+    }
+    if (
+      mimeType.startsWith('image/') ||
+      ['.png', '.jpg', '.jpeg', '.tiff', '.webp'].includes(ext)
+    ) {
+      return {
+        parse: (buffer, fileName) => doclingOcr.extract(buffer, fileName),
+      };
     }
 
     throw new BadRequestError(

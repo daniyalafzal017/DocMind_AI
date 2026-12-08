@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Logo } from '@/components/common/logo';
@@ -36,11 +36,11 @@ export function MarketingHeader() {
 
         <div className="hidden items-center gap-3 md:flex">
           <ThemeToggle />
-          <Button variant="ghost" asChild>
-            <Link href="/login">Login</Link>
-          </Button>
           <Button asChild>
-            <Link href="/register">Get Started</Link>
+            <Link href="/login">
+              Sign In
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </Button>
         </div>
 
@@ -70,12 +70,9 @@ export function MarketingHeader() {
                 {item.label}
               </Link>
             ))}
-            <div className="mt-2 flex flex-col gap-2 border-t border-border pt-3">
-              <Button variant="outline" asChild className="w-full">
-                <Link href="/login">Login</Link>
-              </Button>
+            <div className="mt-2 border-t border-border pt-3">
               <Button asChild className="w-full">
-                <Link href="/register">Get Started</Link>
+                <Link href="/login">Sign In</Link>
               </Button>
             </div>
           </div>
