@@ -19,9 +19,9 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   ANTHROPIC_MODEL: z.string().default('claude-3-5-sonnet-latest'),
 
-  // Embedding Provider (local Transformers.js or external)
-  EMBEDDING_PROVIDER: z.enum(['local', 'openai-compatible']).default('local'),
-  EMBEDDING_MODEL: z.string().default('Xenova/bge-m3'),
+  // Embedding Provider (gemini = 0MB RAM cloud, local = Transformers.js, or openai-compatible)
+  EMBEDDING_PROVIDER: z.enum(['local', 'gemini', 'openai-compatible']).default('gemini'),
+  EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1024),
   EMBEDDING_API_KEY: z.string().optional().default(''),
   EMBEDDING_API_URL: z.string().optional().default(''),

@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -10,17 +11,45 @@ import { ParsedDocument } from './parser.types';
 
 const execFileAsync = promisify(execFile);
 
+function guessMimeType(fileName: string): string {
+  const ext = path.extname(fileName).toLowerCase();
+  if (ext === '.pdf') return 'application/pdf';
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.tiff') return 'image/tiff';
+  return 'application/octet-stream';
+}
+
 /**
  * Docling OCR service.
- * Supports either a running Docling Serve HTTP endpoint (DOCLING_SERVE_URL)
- * or local Python Docling execution (backend/scripts/docling_ocr.py).
+ * 1. Uses DOCLING_SERVE_URL if configured.
+ * 2. Otherwise tries local Python Docling (backend/scripts/docling_ocr.py).
+ * 3. If local Python Docling is unavailable (e.g. on 512MB Node cloud hosts) and
+ *    GEMINI_API_KEY is configured, gracefully falls back to Gemini multimodal OCR.
  */
 export const doclingOcr = {
   async extract(buffer: Buffer, fileName: string): Promise<ParsedDocument> {
     if (env.DOCLING_SERVE_URL) {
       return this.extractViaServe(buffer, fileName);
     }
-    return this.extractViaPython(buffer, fileName);
+
+    try {
+      return await this.extractViaPython(buffer, fileName);
+    } catch (pythonErr) {
+      if (env.GEMINI_API_KEY) {
+        logger.warn(
+          'Local Python Docling unavailable; falling back to Gemini multimodal OCR',
+          {
+            fileName,
+            reason:
+              pythonErr instanceof Error ? pythonErr.message : String(pythonErr),
+          }
+        );
+        return this.extractViaGeminiFallback(buffer, fileName);
+      }
+      throw pythonErr;
+    }
   },
 
   async extractViaServe(
@@ -125,5 +154,47 @@ export const doclingOcr = {
     } finally {
       await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     }
+  },
+
+  async extractViaGeminiFallback(
+    buffer: Buffer,
+    fileName: string
+  ): Promise<ParsedDocument> {
+    const client = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+    const mimeType = guessMimeType(fileName);
+
+    const response = await client.models.generateContent({
+      model: env.GEMINI_MODEL,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: buffer.toString('base64'),
+              },
+            },
+            {
+              text: 'Extract all readable text, headings, and tables from this document accurately in clean Markdown. Preserve original wording without adding commentary.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const text = response.text?.trim() ?? '';
+    const pages: PageSegment[] = text
+      ? [{ pageNumber: 1, text, metadata: { sourceType: 'gemini-ocr' } }]
+      : [];
+
+    return {
+      pages,
+      pageCount: pages.length || 1,
+      metadata: {
+        format: path.extname(fileName).replace('.', '') || 'ocr',
+        ocrEngine: 'gemini-vision-fallback',
+      },
+    };
   },
 };

@@ -1,7 +1,73 @@
+import { GoogleGenAI } from '@google/genai';
 import { env } from '../../config/env';
 import { AppError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 import { EmbeddingProvider } from '../types/ai.types';
+
+/**
+ * Google Gemini embedding provider (gemini-embedding-001).
+ * Uses 0 MB local RAM (ideal for 512 MB free-tier hosts like Render)
+ * and outputs 1024-dimensional vectors matching pgvector schema.
+ */
+class GeminiEmbeddingProvider implements EmbeddingProvider {
+  public readonly name = 'gemini-embeddings';
+  public readonly model: string;
+  public readonly dimensions: number;
+  private client: GoogleGenAI | null = null;
+
+  constructor(model: string, dimensions: number) {
+    this.model = model;
+    this.dimensions = dimensions;
+    if (env.GEMINI_API_KEY) {
+      this.client = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+    }
+  }
+
+  private getClient(): GoogleGenAI {
+    if (!this.client) {
+      throw new AppError(
+        'GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini',
+        503,
+        'EMBEDDING_PROVIDER_NOT_CONFIGURED'
+      );
+    }
+    return this.client;
+  }
+
+  async embed(text: string): Promise<number[]> {
+    const cleaned = text.replace(/\s+/g, ' ').trim();
+    if (!cleaned) {
+      return new Array(this.dimensions).fill(0);
+    }
+
+    const client = this.getClient();
+    const res = await client.models.embedContent({
+      model: this.model,
+      contents: cleaned,
+      config: {
+        outputDimensionality: this.dimensions,
+      },
+    });
+
+    const values = res.embeddings?.[0]?.values;
+    if (!values || values.length === 0) {
+      throw new AppError(
+        'Gemini embedding API returned an empty vector',
+        502,
+        'EMBEDDING_PROVIDER_ERROR'
+      );
+    }
+    return values;
+  }
+
+  async embedBatch(texts: string[]): Promise<number[][]> {
+    const results: number[][] = [];
+    for (const text of texts) {
+      results.push(await this.embed(text));
+    }
+    return results;
+  }
+}
 
 /**
  * Local embedding provider powered by Transformers.js (@huggingface/transformers).
@@ -58,7 +124,6 @@ class LocalTransformersEmbeddingProvider implements EmbeddingProvider {
 
 /**
  * External OpenAI-compatible embeddings endpoint provider.
- * Allows switching to managed embeddings without changing RAG logic.
  */
 class OpenAICompatibleEmbeddingProvider implements EmbeddingProvider {
   public readonly name = 'openai-compatible';
@@ -119,6 +184,13 @@ class OpenAICompatibleEmbeddingProvider implements EmbeddingProvider {
 }
 
 export function createEmbeddingProvider(): EmbeddingProvider {
+  if (env.EMBEDDING_PROVIDER === 'gemini') {
+    return new GeminiEmbeddingProvider(
+      env.EMBEDDING_MODEL,
+      env.EMBEDDING_DIMENSIONS
+    );
+  }
+
   if (env.EMBEDDING_PROVIDER === 'openai-compatible') {
     return new OpenAICompatibleEmbeddingProvider(
       env.EMBEDDING_MODEL,
